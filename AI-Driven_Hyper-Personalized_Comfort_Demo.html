@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI-Driven Comfort Demo with Noise Control</title> 
+
+<style>
+  body { font-family: Arial, sans-serif; margin: 20px; background: #f5f5f5; }
+  h1 { text-align: center; }
+  .dashboard { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; }
+  .zone { background: #fff; border-radius: 10px; padding: 15px; width: 240px; text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,0.15);}
+  .desks { display: grid; grid-template-columns: repeat(5, 30px); gap: 5px; margin: 10px 0;}
+  .desk { width: 30px; height: 30px; border-radius: 5px; background: #ccc; transition: background 0.3s; cursor: pointer;}
+  .desk.occupied { background: #4caf50; }
+  canvas { background: #fff; border-radius: 10px; padding: 10px; }
+  button { margin: 10px; padding: 8px 12px; font-size: 14px; cursor: pointer; }
+</style>
+</head>
+<body>
+
+<h1>AI-Driven Hyper-Personalized Comfort Demo</h1>
+  
+<div class="dashboard" id="dashboard"></div>
+   <div class="dashboard" >
+     <button id="coffeeBreakBtn" style="margin-bottom: 15px; font-size:16px; padding:10px 15px;">
+    Simulate Coffee Break
+  </button>
+  </div>
+  
+<canvas id="comfortChart" width="800" height="300"></canvas>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+// Configuration
+const zonesConfig = [
+  { name: 'Zone A', desks: 10 },
+  { name: 'Zone B', desks: 8 },
+  { name: 'Zone C', desks: 12 }
+];
+
+// State
+const zones = zonesConfig.map(z => ({
+  name: z.name,
+  desks: Array(z.desks).fill(false),
+  temperature: randomRange(20, 24),
+  lighting: randomRange(300, 500),
+  hvac: randomRange(0.8, 1.0),
+  noiseLevel: randomRange(35, 55), // initial noise level in dB
+  comfortHistory: []
+}));
+
+let simulationPaused = false;
+
+// Utility Functions
+function randomRange(min, max) { return Math.random() * (max - min) + min; }
+
+function comfortScore(zone) {
+  const occupancyFactor = 1 - zone.desks.filter(d => d).length / zone.desks.length;
+  const tempFactor = Math.max(0, 1 - Math.abs(zone.temperature - 22) / 5);
+  const lightFactor = Math.max(0, 1 - Math.abs(zone.lighting - 400) / 200);
+  const hvacFactor = zone.hvac;
+  const noiseFactor = Math.max(0, 1 - (zone.noiseLevel - 30) / 50); // 30–80 dB mapped to 1–0
+  return Math.round((occupancyFactor + tempFactor + lightFactor + hvacFactor + noiseFactor) / 5 * 100);
+}
+
+// Create Dashboard
+const dashboardEl = document.getElementById('dashboard');
+
+zones.forEach((zone, zi) => {
+  const zoneEl = document.createElement('div');
+  zoneEl.className = 'zone';
+  zoneEl.innerHTML = `<h3>${zone.name}</h3>
+                      <div class="desks" id="desks-${zi}"></div>
+                      <div>Comfort: <span id="comfort-${zi}">0</span></div>`;
+  dashboardEl.appendChild(zoneEl);
+
+  const desksEl = document.getElementById(`desks-${zi}`);
+  zone.desks.forEach((_, di) => {
+    const deskEl = document.createElement('div');
+    deskEl.className = 'desk';
+    desksEl.appendChild(deskEl);
+  });
+});
+
+// Chart Setup
+const ctx = document.getElementById('comfortChart').getContext('2d');
+const comfortChart = new Chart(ctx, {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: zones.map((z, i) => ({
+      label: z.name,
+      data: [],
+      borderColor: `hsl(${i * 100}, 70%, 50%)`,
+      fill: false,
+      tension: 0.3
+    }))
+  },
+  options: {
+    responsive: true,
+    scales: { y: { min: 0, max: 100, title: { display: true, text: 'Comfort Score' } } }
+  }
+});
+
+// Update Functions
+function updateOccupancy() {
+  if (!simulationPaused) {
+    zones.forEach(zone => {
+      zone.desks = zone.desks.map(() => Math.random() < 0.5);
+    });
+  }
+}
+
+function updateEnvironment() {
+  zones.forEach(zone => {
+    zone.temperature += randomRange(-0.2, 0.2);
+    zone.lighting += randomRange(-10, 10);
+    zone.hvac = Math.min(1, Math.max(0.7, zone.hvac + randomRange(-0.05, 0.05)));
+    // noise increases slightly with occupancy
+    const occupiedCount = zone.desks.filter(d => d).length;
+    zone.noiseLevel = Math.min(80, Math.max(30, zone.noiseLevel + (occupiedCount - zone.desks.length/2) * 0.5 + randomRange(-1,1)));
+  });
+}
+
+function updateDashboard() {
+  zones.forEach((zone, zi) => {
+    const desksEl = document.getElementById(`desks-${zi}`).children;
+    zone.desks.forEach((occupied, di) => {
+      desksEl[di].classList.toggle('occupied', occupied);
+      desksEl[di].title = `
+Desk ${di+1} - ${occupied ? 'Occupied' : 'Free'}
+Temp: ${zone.temperature.toFixed(1)}°C
+Lighting: ${zone.lighting.toFixed(0)} lux
+HVAC: ${zone.hvac.toFixed(2)}
+Noise: ${zone.noiseLevel.toFixed(0)} dB
+      `.trim();
+    });
+
+    const score = comfortScore(zone);
+    zone.comfortHistory.push(score);
+    document.getElementById(`comfort-${zi}`).innerText = score;
+  });
+
+  const timeLabel = new Date().toLocaleTimeString();
+  comfortChart.data.labels.push(timeLabel);
+  if (comfortChart.data.labels.length > 20) comfortChart.data.labels.shift();
+
+  comfortChart.data.datasets.forEach((ds, i) => {
+    ds.data.push(zones[i].comfortHistory[zones[i].comfortHistory.length-1]);
+    if (ds.data.length > 20) ds.data.shift();
+  });
+
+  comfortChart.update();
+}
+
+// Simulation Loop
+setInterval(() => {
+  updateOccupancy();
+  updateEnvironment();
+  updateDashboard();
+}, 2000);
+
+// Coffee Break with Countdown and noise reduction
+document.getElementById('coffeeBreakBtn').addEventListener('click', () => {
+  const btn = document.getElementById('coffeeBreakBtn');
+  if (simulationPaused) return; 
+  simulationPaused = true;
+
+  // Vacate desks and reduce noise slightly
+  zones.forEach(zone => {
+    zone.desks = zone.desks.map(() => Math.random() < 0.2);
+    zone.noiseLevel -= 5; // quieter due to people leaving
+  });
+  updateDashboard();
+
+  let countdown = 5;
+  btn.disabled = true;
+  btn.textContent = `Coffee Break: ${countdown}s`;
+
+  const interval = setInterval(() => {
+    countdown--;
+    btn.textContent = `Coffee Break: ${countdown}s`;
+    if (countdown <= 0) {
+      clearInterval(interval);
+      // People return, noise normalizes
+      zones.forEach(zone => {
+        zone.desks = zone.desks.map(() => Math.random() < 0.5);
+        zone.noiseLevel += 5;
+      });
+      simulationPaused = false;
+      updateDashboard();
+      btn.disabled = false;
+      btn.textContent = 'Simulate Coffee Break';
+    }
+  }, 1000);
+});
+</script>
+
+</body>
+</html>
